@@ -1,4 +1,5 @@
 from __future__ import annotations
+
 from dataclasses import dataclass
 
 from core.graph import DirectedGraph
@@ -87,10 +88,9 @@ def inspect_postgres(dsn: str) -> PGDeadlockReport:
             "Cần cài đặt psycopg[binary] để sử dụng inspect_postgres()"
         ) from exc
 
-    with psycopg.connect(dsn) as conn:
-        with conn.cursor() as cur:
-            cur.execute(PG_WAIT_QUERY)
-            raw_rows = cur.fetchall()
+    with psycopg.connect(dsn) as conn, conn.cursor() as cur:
+        cur.execute(PG_WAIT_QUERY)
+        raw_rows = cur.fetchall()
 
     rows = [
         PGWaitRow(

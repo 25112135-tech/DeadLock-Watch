@@ -22,3 +22,6 @@ build-backend = "setuptools.build_meta"
 
 [tool.setuptools]
 packages = ["backend", "core", "monitor"]
+
+[tool.mutmut]
+source_paths = ["core/pearce_kelly.py"]

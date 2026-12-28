@@ -1,5 +1,6 @@
 from __future__ import annotations
-from typing import Iterable
+
+from collections.abc import Iterable
 
 WHITE, GRAY, BLACK = 0, 1, 2
 
@@ -98,14 +99,12 @@ class DirectedGraph:
                         on_stack.add(v)
                         call_stack.append((v, iter(self.adj[v])))
                     elif v in on_stack:
-                        if index[v] < lowlink[u]:
-                            lowlink[u] = index[v]
+                        lowlink[u] = min(lowlink[u], index[v])
                 except StopIteration:
                     call_stack.pop()
                     if call_stack:
                         p = call_stack[-1][0]
-                        if lowlink[u] < lowlink[p]:
-                            lowlink[p] = lowlink[u]
+                        lowlink[p] = min(lowlink[p], lowlink[u])
                     if lowlink[u] == index[u]:
                         comp: list[int] = []
                         while True:

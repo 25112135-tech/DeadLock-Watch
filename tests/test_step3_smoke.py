@@ -1,9 +1,9 @@
 import threading
 import time
 
-from monitor.tracked_locks import LockMonitor, TrackedLock, TrackedRWLock
-from monitor.static_analyzer import analyze_source
 from monitor.pg_watcher import PGWaitRow, build_report_from_pg_rows
+from monitor.static_analyzer import analyze_source
+from monitor.tracked_locks import LockMonitor, TrackedLock, TrackedRWLock
 
 
 def test_tracked_lock_deadlock_and_victim() -> None:
