@@ -1,0 +1,9 @@
+fastapi>=0.115
+uvicorn[standard]>=0.34
+
+[postgres]
+psycopg[binary]>=3.2
+
+[test]
+httpx>=0.28
+pytest>=8
