@@ -1,9 +1,5 @@
 # DeadlockWatch — Hệ thống giám sát và phát hiện bế tắc bằng đồ thị chờ
-
-> **Liên kết nhanh:** [Chức năng chính](#1-giới-thiệu-chức-năng-chính) · [Dành cho giảng viên chấm thi](#2-dành-cho-giảng-viên-chấm-thi--kịch-bản-kiểm-chứng-nhanh) · [Thuật toán & Lean 4](#3-các-thuật-toán-chính-và-kiểm-chứng-hình-thức) · [Kết quả thực nghiệm](#4-kết-quả-kiểm-thử-và-thực-nghiệm) · [Hướng dẫn chạy](#5-hướng-dẫn-cài-đặt-và-chạy-trên-thiết-bị-cá-nhân) · [Tái lập & CI](#6-kiểm-thử-kiểm-chứng-lean-4-và-tái-lập-thực-nghiệm) · [Xử lý lỗi](#7-xử-lý-các-lỗi-thường-gặp) · [Cấu trúc kho mã](#8-cấu-trúc-kho-mã-nguồn)
-
 ---
-
 ## 1. Giới thiệu chức năng chính
 
 **DeadlockWatch** là công cụ giám sát, phát hiện, phòng tránh và giải thích bế tắc (deadlock) cho chương trình đa luồng và hệ quản trị cơ sở dữ liệu dựa trên lý thuyết đồ thị chờ (*Wait-For Graph — WFG*):
