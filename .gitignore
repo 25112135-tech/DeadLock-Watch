@@ -1,2 +1,6 @@
 *.code-workspace
 *.code-workspace
+
+frontend/node_modules/
+frontend/dist/
+*.code-workspace
