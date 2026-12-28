@@ -1,6 +1,6 @@
 # DeadlockWatch — Hệ thống phát hiện và phân tích bế tắc bằng đồ thị chờ
 
-> **Đề tài 28** · Học phần Toán rời rạc (Discrete Mathematics) — Trường Đại học Việt Nhật, ĐHQGHN
+> **Đề tài 28** · Học phần Toán rời rạc — Trường Đại học Việt Nhật, ĐHQGHN
 > 
 | Phân hệ | Chức năng có thể thử |
 | :--- | :--- |
@@ -136,7 +136,7 @@ mutmut run
 mutmut results
 ```
 
-*(Lưu ý: xóa thư mục tạm `mutants/` sau khi chạy `mutmut` để tránh trùng tên module khi gọi `pytest`.)*
+Xóa thư mục tạm `mutants/` sau khi chạy `mutmut` để tránh trùng tên module khi gọi `pytest`.
 
 ### Tái lập thực nghiệm hiệu năng (Benchmark N2)
 
