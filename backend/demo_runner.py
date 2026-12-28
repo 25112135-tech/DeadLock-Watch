@@ -1,6 +1,13 @@
 from __future__ import annotations
+
 import threading
-from monitor.tracked_locks import DeadlockReport, LockMonitor, TrackedLock, TrackedRWLock
+
+from monitor.tracked_locks import (
+    DeadlockReport,
+    LockMonitor,
+    TrackedLock,
+    TrackedRWLock,
+)
 
 
 class LiveDemoManager:
@@ -125,9 +132,8 @@ class LiveDemoManager:
 
             def ordered_worker() -> None:
                 for _ in range(5):
-                    with a:
-                        with b:
-                            pass
+                    with a, b:
+                        pass
 
             threads = [threading.Thread(target=ordered_worker, daemon=True) for _ in range(4)]
 
