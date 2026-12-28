@@ -1,8 +1,7 @@
 # DeadlockWatch — Hệ thống phát hiện và phân tích bế tắc bằng đồ thị chờ
 
-> **Đề tài 28** · Học phần Toán rời rạc (Discrete Mathematics) — Trường Đại học Việt Nhật, ĐHQGHN  
-> [Dành cho giảng viên kiểm chứng](#trường-hợp-thử-nghiệm) · [Cách chạy](#cách-chạy-trên-thiết-bị-cá-nhân) · [Các thuật toán chính](#các-thuật-toán-chính) · [Kết quả thực nghiệm](#kết-quả-thực-nghiệm) · [Kiểm thử và tái lập](#kiểm-thử-và-tái-lập)
-
+> **Đề tài 28** · Học phần Toán rời rạc (Discrete Mathematics) — Trường Đại học Việt Nhật, ĐHQGHN
+> 
 | Phân hệ | Chức năng có thể thử |
 | :--- | :--- |
 | **Giám sát thời gian thực** | Bọc khóa chuẩn (`TrackedLock`, `TrackedRWLock`) hoặc đọc bảng khóa PostgreSQL, dựng đồ thị chờ (Wait-For Graph) và phát trực tiếp qua WebSocket. |
