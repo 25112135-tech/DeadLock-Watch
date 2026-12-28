@@ -1,0 +1,54 @@
+name: DeadlockWatch CI
+
+on:
+  push:
+    branches: [ main, develop ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  python-quality-and-tests:
+    name: Lint, Typecheck & Tests (Branch Cov >= 85%)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e .
+          pip install pytest pytest-cov hypothesis ruff mypy networkx httpx
+
+      - name: Lint with ruff
+        run: ruff check core monitor backend tests scripts
+
+      - name: Static type check with mypy
+        run: mypy core monitor backend
+
+      - name: Run pytest with branch coverage >= 85%
+        run: python -m pytest --cov=core --cov=monitor --cov-branch --cov-fail-under=85
+
+  lean-formal-verification:
+    name: Verify Lean 4 Proofs (M6)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install elan and Lean 4
+        run: |
+          curl https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -sSf | sh -s -- -y --default-toolchain stable
+          echo "$HOME/.elan/bin" >> $GITHUB_PATH
+
+      - name: Check no sorry and compile Lean 4 file
+        run: |
+          if grep -Eq '\bsorry\b' formal/DeadlockProofs.lean; then
+            echo "ERROR: Found sorry in formal/DeadlockProofs.lean"
+            exit 1
+          fi
+          lean formal/DeadlockProofs.lean

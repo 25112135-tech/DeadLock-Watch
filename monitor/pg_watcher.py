@@ -1,4 +1,5 @@
 from __future__ import annotations
+from typing import Self
 from dataclasses import dataclass
 
 from core.graph import DirectedGraph
@@ -81,16 +82,15 @@ def build_report_from_pg_rows(rows: list[PGWaitRow]) -> PGDeadlockReport:
 def inspect_postgres(dsn: str) -> PGDeadlockReport:
     """Truy vấn trực tiếp PostgreSQL (cần cài `pip install psycopg[binary]`)."""
     try:
-        import psycopg  # pyright: ignore[reportMissingImports]
+        import psycopg
     except ImportError as exc:
         raise RuntimeError(
             "Cần cài đặt psycopg[binary] để sử dụng inspect_postgres()"
         ) from exc
 
-    with psycopg.connect(dsn) as conn:
-        with conn.cursor() as cur:
-            cur.execute(PG_WAIT_QUERY)
-            raw_rows = cur.fetchall()
+    with psycopg.connect(dsn) as conn, conn.cursor() as cur:
+        cur.execute(PG_WAIT_QUERY)
+        raw_rows = cur.fetchall()
 
     rows = [
         PGWaitRow(

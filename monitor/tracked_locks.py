@@ -1,34 +1,42 @@
 from __future__ import annotations
-from contextlib import contextmanager
-from dataclasses import dataclass, field
+
 import queue
+import sys
 import threading
 import time
 import traceback
-from typing import Generator, Protocol
+from collections.abc import Generator
+from contextlib import contextmanager
+from dataclasses import dataclass, field
+from types import FrameType
+from typing import Protocol, Self
 
 from core.graph import DirectedGraph
 from core.victim import VictimResult, select_victims
+
+_get_ident = threading.get_ident
+_monotonic = time.monotonic
 
 
 @dataclass(frozen=True)
 class LockEvent:
     timestamp: float
-    kind: str  
+    kind: str
     tid: int
     lock_name: str
 
 
 class LockLike(Protocol):
     name: str
+
     def current_owners(self, wait_mode: str) -> set[int]: ...
 
 
-@dataclass
+@dataclass(slots=True)
 class WaitEntry:
     tid: int
     lock: LockLike
-    wait_mode: str  
+    wait_mode: str
     stack_trace: str
     since: float
 
@@ -37,7 +45,7 @@ class WaitEntry:
 class DeadlockReport:
     has_deadlock: bool
     nodes: list[int]
-    edges: list[tuple[int, int, str]]  
+    edges: list[tuple[int, int, str]]
     cycle: list[int] | None
     sccs: list[list[int]]
     victim: VictimResult
@@ -45,8 +53,6 @@ class DeadlockReport:
 
 
 class LockMonitor:
-    """Theo dõi toàn bộ khóa đang bị chờ và dựng đồ thị chờ theo thời gian thực."""
-
     def __init__(self, record_events: bool = False) -> None:
         self._lock = threading.Lock()
         self._waiting: dict[int, WaitEntry] = {}
@@ -60,26 +66,26 @@ class LockMonitor:
 
     def emit(self, kind: str, tid: int, lock_name: str) -> None:
         if self.record_events:
-            self.events.put(LockEvent(time.monotonic(), kind, tid, lock_name))
+            self.events.put(LockEvent(_monotonic(), kind, tid, lock_name))
 
     def register_wait(
         self, tid: int, lock: LockLike, wait_mode: str, stack_trace: str
     ) -> None:
+        entry = WaitEntry(
+            tid=tid,
+            lock=lock,
+            wait_mode=wait_mode,
+            stack_trace=stack_trace,
+            since=_monotonic(),
+        )
         with self._lock:
-            self._waiting[tid] = WaitEntry(
-                tid=tid,
-                lock=lock,
-                wait_mode=wait_mode,
-                stack_trace=stack_trace,
-                since=time.monotonic(),
-            )
+            self._waiting[tid] = entry
 
     def clear_wait(self, tid: int) -> None:
         with self._lock:
             self._waiting.pop(tid, None)
 
     def detect_deadlock(self) -> DeadlockReport:
-        """Dựng đồ thị chờ tức thời và chạy lõi core để phát hiện bế tắc + nạn nhân."""
         with self._lock:
             waiting_snapshot = list(self._waiting.values())
             costs = dict(self._thread_costs)
@@ -87,10 +93,21 @@ class LockMonitor:
         g = DirectedGraph()
         edges: list[tuple[int, int, str]] = []
         traces: dict[int, str] = {}
+        frames: dict[int, FrameType] | None = None
 
         for entry in waiting_snapshot:
             g.add_node(entry.tid)
-            traces[entry.tid] = entry.stack_trace
+            if entry.stack_trace:
+                traces[entry.tid] = entry.stack_trace
+            else:
+                if frames is None:
+                    frames = sys._current_frames()
+                frame = frames.get(entry.tid)
+                traces[entry.tid] = (
+                    "".join(traceback.format_stack(frame))
+                    if frame is not None
+                    else ""
+                )
             for owner_tid in entry.lock.current_owners(entry.wait_mode):
                 g.add_edge(entry.tid, owner_tid)
                 edges.append((entry.tid, owner_tid, entry.lock.name))
@@ -110,58 +127,80 @@ class LockMonitor:
 
 
 class TrackedLock:
-    """Lớp bọc khóa độc quyền (threading.Lock) có giám sát bế tắc."""
-
     def __init__(self, name: str, monitor: LockMonitor) -> None:
         self.name = name
         self._monitor = monitor
         self._raw = threading.Lock()
+        self._raw_acquire = self._raw.acquire
+        self._raw_release = self._raw.release
         self._owner: int | None = None
 
     def current_owners(self, _wait_mode: str) -> set[int]:
         owner = self._owner
         return {owner} if owner is not None else set()
 
-    def acquire(self, blocking: bool = True, timeout: float = -1.0) -> bool:
-        tid = threading.get_ident()
-        self._monitor.emit("REQ", tid, self.name)
-        if self._raw.acquire(blocking=False):
+    def _acquire_slow(self, tid: int, timeout: float) -> bool:
+        mon = self._monitor
+        mon.register_wait(tid, self, "exclusive", "")
+        try:
+            acquired = (
+                self._raw_acquire()
+                if timeout < 0
+                else self._raw_acquire(True, timeout)
+            )
+        finally:
+            mon.clear_wait(tid)
+
+        if acquired:
             self._owner = tid
-            self._monitor.emit("ACQ", tid, self.name)
+            if mon.record_events:
+                mon.emit("ACQ", tid, self.name)
+        return acquired
+
+    def acquire(self, blocking: bool = True, timeout: float = -1.0) -> bool:
+        tid = _get_ident()
+        mon = self._monitor
+        if mon.record_events:
+            mon.emit("REQ", tid, self.name)
+        if self._raw_acquire(False):
+            self._owner = tid
+            if mon.record_events:
+                mon.emit("ACQ", tid, self.name)
             return True
 
         if not blocking:
             return False
-
-        stack = "".join(traceback.format_stack()[:-1])
-        self._monitor.register_wait(tid, self, "exclusive", stack)
-        try:
-            acquired = self._raw.acquire(blocking=True, timeout=timeout)
-        finally:
-            self._monitor.clear_wait(tid)
-
-        if acquired:
-            self._owner = tid
-            self._monitor.emit("ACQ", tid, self.name)
-        return acquired
+        return self._acquire_slow(tid, timeout)
 
     def release(self) -> None:
-        tid = threading.get_ident()
         self._owner = None
-        self._raw.release()
-        self._monitor.emit("REL", tid, self.name)
+        self._raw_release()
+        mon = self._monitor
+        if mon.record_events:
+            mon.emit("REL", _get_ident(), self.name)
 
-    def __enter__(self) -> TrackedLock:
-        self.acquire()
+    def __enter__(self) -> Self:
+        tid = _get_ident()
+        mon = self._monitor
+        if mon.record_events:
+            mon.emit("REQ", tid, self.name)
+        if self._raw_acquire(False):
+            self._owner = tid
+            if mon.record_events:
+                mon.emit("ACQ", tid, self.name)
+            return self
+        self._acquire_slow(tid, -1.0)
         return self
 
     def __exit__(self, _exc_type: object, _exc: object, _tb: object) -> None:
-        self.release()
+        self._owner = None
+        self._raw_release()
+        mon = self._monitor
+        if mon.record_events:
+            mon.emit("REL", _get_ident(), self.name)
 
 
 class TrackedRWLock:
-    """Khóa chia sẻ đọc-ghi (nhiều luồng đọc / 1 luồng ghi) cho kịch bản N1 & T6."""
-
     def __init__(self, name: str, monitor: LockMonitor) -> None:
         self.name = name
         self._monitor = monitor
@@ -178,70 +217,79 @@ class TrackedRWLock:
         return owners
 
     def acquire_read(self, timeout: float | None = None) -> bool:
-        tid = threading.get_ident()
-        self._monitor.emit("REQ", tid, f"{self.name}:R")
-        deadline = None if timeout is None else time.monotonic() + timeout
+        tid = _get_ident()
+        mon = self._monitor
+        if mon.record_events:
+            mon.emit("REQ", tid, f"{self.name}:R")
+        deadline = None if timeout is None else _monotonic() + timeout
 
         with self._cond:
             if self._writer is None:
                 self._readers.add(tid)
-                self._monitor.emit("ACQ", tid, f"{self.name}:R")
+                if mon.record_events:
+                    mon.emit("ACQ", tid, f"{self.name}:R")
                 return True
 
-            stack = "".join(traceback.format_stack()[:-1])
-            self._monitor.register_wait(tid, self, "read", stack)
+            mon.register_wait(tid, self, "read", "")
             try:
                 while self._writer is not None:
-                    rem = None if deadline is None else deadline - time.monotonic()
+                    rem = None if deadline is None else deadline - _monotonic()
                     if rem is not None and rem <= 0:
                         return False
                     self._cond.wait(timeout=rem)
                 self._readers.add(tid)
-                self._monitor.emit("ACQ", tid, f"{self.name}:R")
+                if mon.record_events:
+                    mon.emit("ACQ", tid, f"{self.name}:R")
                 return True
             finally:
-                self._monitor.clear_wait(tid)
+                mon.clear_wait(tid)
 
     def release_read(self) -> None:
-        tid = threading.get_ident()
         with self._cond:
-            self._readers.discard(tid)
+            self._readers.discard(_get_ident())
             if not self._readers:
                 self._cond.notify_all()
-        self._monitor.emit("REL", tid, f"{self.name}:R")
+        mon = self._monitor
+        if mon.record_events:
+            mon.emit("REL", _get_ident(), f"{self.name}:R")
 
     def acquire_write(self, timeout: float | None = None) -> bool:
-        tid = threading.get_ident()
-        self._monitor.emit("REQ", tid, f"{self.name}:W")
-        deadline = None if timeout is None else time.monotonic() + timeout
+        tid = _get_ident()
+        mon = self._monitor
+        if mon.record_events:
+            mon.emit("REQ", tid, f"{self.name}:W")
+        deadline = None if timeout is None else _monotonic() + timeout
 
         with self._cond:
             if self._writer is None and not self._readers:
                 self._writer = tid
-                self._monitor.emit("ACQ", tid, f"{self.name}:W")
+                if mon.record_events:
+                    mon.emit("ACQ", tid, f"{self.name}:W")
                 return True
 
-            stack = "".join(traceback.format_stack()[:-1])
-            self._monitor.register_wait(tid, self, "write", stack)
+            mon.register_wait(tid, self, "write", "")
             try:
                 while self._writer is not None or self._readers:
-                    rem = None if deadline is None else deadline - time.monotonic()
+                    rem = None if deadline is None else deadline - _monotonic()
                     if rem is not None and rem <= 0:
                         return False
                     self._cond.wait(timeout=rem)
                 self._writer = tid
-                self._monitor.emit("ACQ", tid, f"{self.name}:W")
+                if mon.record_events:
+                    mon.emit("ACQ", tid, f"{self.name}:W")
                 return True
             finally:
-                self._monitor.clear_wait(tid)
+                mon.clear_wait(tid)
 
     def release_write(self) -> None:
-        tid = threading.get_ident()
+        tid = _get_ident()
         with self._cond:
             if self._writer == tid:
                 self._writer = None
                 self._cond.notify_all()
-        self._monitor.emit("REL", tid, f"{self.name}:W")
+        mon = self._monitor
+        if mon.record_events:
+            mon.emit("REL", tid, f"{self.name}:W")
 
     @contextmanager
     def read_lock(self, timeout: float | None = None) -> Generator[None, None, None]:
