@@ -4,3 +4,11 @@
 frontend/node_modules/
 frontend/dist/
 *.code-workspace
+
+mutants/
+.mutmut-cache
+.coverage
+.hypothesis/
+
+__pycache__/
+*.py[cod]

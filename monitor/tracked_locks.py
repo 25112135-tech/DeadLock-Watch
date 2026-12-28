@@ -1,11 +1,13 @@
 from __future__ import annotations
-from contextlib import contextmanager
-from dataclasses import dataclass, field
+
 import queue
 import threading
 import time
 import traceback
-from typing import Generator, Protocol
+from collections.abc import Generator
+from contextlib import contextmanager
+from dataclasses import dataclass, field
+from typing import Protocol, Self
 
 from core.graph import DirectedGraph
 from core.victim import VictimResult, select_victims
@@ -109,13 +111,20 @@ class LockMonitor:
         )
 
 
+_get_ident = threading.get_ident
+
+
 class TrackedLock:
     """Lớp bọc khóa độc quyền (threading.Lock) có giám sát bế tắc."""
+
+    __slots__ = ("_monitor", "_owner", "_raw", "_raw_acquire", "_raw_release", "name")
 
     def __init__(self, name: str, monitor: LockMonitor) -> None:
         self.name = name
         self._monitor = monitor
         self._raw = threading.Lock()
+        self._raw_acquire = self._raw.acquire
+        self._raw_release = self._raw.release
         self._owner: int | None = None
 
     def current_owners(self, _wait_mode: str) -> set[int]:
@@ -123,40 +132,51 @@ class TrackedLock:
         return {owner} if owner is not None else set()
 
     def acquire(self, blocking: bool = True, timeout: float = -1.0) -> bool:
-        tid = threading.get_ident()
-        self._monitor.emit("REQ", tid, self.name)
-        if self._raw.acquire(blocking=False):
+        monitor = self._monitor
+        record = monitor.record_events
+        tid = _get_ident()
+        if record:
+            monitor.emit("REQ", tid, self.name)
+        if self._raw_acquire(False):
             self._owner = tid
-            self._monitor.emit("ACQ", tid, self.name)
+            if record:
+                monitor.emit("ACQ", tid, self.name)
             return True
 
         if not blocking:
             return False
 
         stack = "".join(traceback.format_stack()[:-1])
-        self._monitor.register_wait(tid, self, "exclusive", stack)
+        monitor.register_wait(tid, self, "exclusive", stack)
         try:
-            acquired = self._raw.acquire(blocking=True, timeout=timeout)
+            acquired = self._raw_acquire(blocking=True, timeout=timeout)
         finally:
-            self._monitor.clear_wait(tid)
+            monitor.clear_wait(tid)
 
         if acquired:
             self._owner = tid
-            self._monitor.emit("ACQ", tid, self.name)
+            if record:
+                monitor.emit("ACQ", tid, self.name)
         return acquired
 
     def release(self) -> None:
-        tid = threading.get_ident()
         self._owner = None
-        self._raw.release()
-        self._monitor.emit("REL", tid, self.name)
+        self._raw_release()
+        if self._monitor.record_events:
+            self._monitor.emit("REL", _get_ident(), self.name)
 
-    def __enter__(self) -> TrackedLock:
+    def __enter__(self) -> Self:
+        if not self._monitor.record_events and self._raw_acquire(False):
+            self._owner = _get_ident()
+            return self
         self.acquire()
         return self
 
     def __exit__(self, _exc_type: object, _exc: object, _tb: object) -> None:
-        self.release()
+        self._owner = None
+        self._raw_release()
+        if self._monitor.record_events:
+            self._monitor.emit("REL", _get_ident(), self.name)
 
 
 class TrackedRWLock:

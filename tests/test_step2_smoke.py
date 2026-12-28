@@ -1,9 +1,10 @@
 import asyncio
+
+from core.banker import Banker
+from core.cmh import run_cmh_and
 from core.graph import DirectedGraph
 from core.pearce_kelly import PearceKellyDAG
 from core.victim import select_victims
-from core.banker import Banker
-from core.cmh import run_cmh_and
 
 
 def test_core_smoke() -> None:
