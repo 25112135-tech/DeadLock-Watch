@@ -1,8 +1,5 @@
 # DeadlockWatch — Hệ thống giám sát và phát hiện bế tắc bằng đồ thị chờ
 
-**Bài tập lớn học phần Toán rời rạc (Đề tài 28)** — Nhóm `[Điền số nhóm]` – `[Điền lớp/khóa]`  
-Trường Đại học Việt Nhật — ĐHQGHN · Giảng viên hướng dẫn: **Phạm Văn Khánh**
-
 > **Liên kết nhanh:** [Chức năng chính](#1-giới-thiệu-chức-năng-chính) · [Dành cho giảng viên chấm thi](#2-dành-cho-giảng-viên-chấm-thi--kịch-bản-kiểm-chứng-nhanh) · [Thuật toán & Lean 4](#3-các-thuật-toán-chính-và-kiểm-chứng-hình-thức) · [Kết quả thực nghiệm](#4-kết-quả-kiểm-thử-và-thực-nghiệm) · [Hướng dẫn chạy](#5-hướng-dẫn-cài-đặt-và-chạy-trên-thiết-bị-cá-nhân) · [Tái lập & CI](#6-kiểm-thử-kiểm-chứng-lean-4-và-tái-lập-thực-nghiệm) · [Xử lý lỗi](#7-xử-lý-các-lỗi-thường-gặp) · [Cấu trúc kho mã](#8-cấu-trúc-kho-mã-nguồn)
 
 ---
