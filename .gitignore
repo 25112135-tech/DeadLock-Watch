@@ -9,3 +9,6 @@ mutants/
 .mutmut-cache
 .coverage
 .hypothesis/
+
+__pycache__/
+*.py[cod]
