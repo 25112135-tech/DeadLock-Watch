@@ -25,3 +25,7 @@ packages = ["backend", "core", "monitor"]
 
 [tool.mutmut]
 source_paths = ["core/pearce_kelly.py"]
+
+[[tool.mypy.overrides]]
+module = ["psycopg", "psycopg.*"]
+ignore_missing_imports = true
